@@ -1,0 +1,45 @@
+# dependencias
+node_modules/
+.pnp
+.pnp.*
+
+# build / cache
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+# variaveis de ambiente (o .env.example e versionado de proposito)
+.env
+.env.*
+!.env.example
+
+# tipos gerados pelo Next
+next-env.d.ts
+
+# cliente Prisma gerado (recriado por `npm run db:generate`)
+backend/src/generated/
+
+# planilhas oficiais importadas (SINAPI/SICRO): arquivos grandes
+data/*
+!data/.gitkeep
+
+# skills de agente instaladas pelo `prisma init`
+.claude/
+.windsurf/
+.agents/
+skills-lock.json
+
+# sistema operacional e editores
+.DS_Store
+Thumbs.db
+*.pem
+.vercel
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*

@@ -1,0 +1,31 @@
+{
+  "name": "orcaeng",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma de orcamento de obras: bases oficiais, composicoes proprias e filtros avancados.",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "setup:env": "node scripts/setup-env.mjs",
+    "dev": "npm run dev --workspace frontend",
+    "build": "npm run db:generate --workspace backend && npm run build --workspace frontend",
+    "start": "npm run start --workspace frontend",
+    "lint": "npm run lint --workspace frontend",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspace backend",
+    "test:watch": "npm run test:watch --workspace backend",
+    "db:generate": "npm run db:generate --workspace backend",
+    "db:migrate": "npm run db:migrate --workspace backend",
+    "db:deploy": "npm run db:deploy --workspace backend",
+    "db:studio": "npm run db:studio --workspace backend",
+    "db:seed": "npm run db:seed --workspace backend",
+    "db:reset": "npm run db:reset --workspace backend",
+    "import:sinapi": "npm run import:sinapi --workspace backend --",
+    "search:reindex": "npm run search:reindex --workspace backend"
+  },
+  "engines": {
+    "node": ">=20.11"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "name": "@orcaeng/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Dominio do OrcaEng: Prisma, motor de calculo, bases oficiais, busca e autenticacao.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./calc": "./src/calc/index.ts",
+    "./db": "./src/db.ts",
+    "./env": "./src/env.ts",
+    "./auth": "./src/auth/index.ts",
+    "./auth/permissions": "./src/auth/permissions.ts",
+    "./auth/session": "./src/auth/session.ts",
+    "./permissions": "./src/auth/permissions.ts",
+    "./search": "./src/search/index.ts",
+    "./search/query-parser": "./src/search/query-parser.ts",
+    "./budget": "./src/budget/index.ts",
+    "./filters": "./src/filters/index.ts",
+    "./bases": "./src/bases/index.ts",
+    "./prisma": "./src/generated/prisma/client.ts",
+    "./prisma/enums": "./src/generated/prisma/enums.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:push": "prisma db push",
+    "db:studio": "prisma studio",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:reset": "prisma migrate reset --force",
+    "import:sinapi": "tsx scripts/import-sinapi.ts",
+    "search:reindex": "tsx scripts/reindex.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.9.1",
+    "@prisma/client": "7.9.1",
+    "better-auth": "1.7.1",
+    "decimal.js": "10.6.0",
+    "exceljs": "4.4.0",
+    "meilisearch": "0.60.0",
+    "pg": "8.23.0",
+    "server-only": "0.0.1",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "@types/pg": "8.23.1",
+    "dotenv": "17.4.2",
+    "prisma": "7.9.1",
+    "tsx": "4.23.12",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

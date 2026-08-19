@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"]
+    // Sem alias "@/": o frontend compila estes arquivos como parte do bundle
+    // (transpilePackages) e nao enxergaria os paths deste tsconfig. Dentro do
+    // backend usamos apenas caminhos relativos.
+  },
+  "include": ["src/**/*.ts", "prisma/**/*.ts", "scripts/**/*.ts", "*.ts"],
+  "exclude": ["node_modules", "src/generated"]
+}

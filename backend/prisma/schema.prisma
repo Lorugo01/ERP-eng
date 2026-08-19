@@ -1,0 +1,617 @@
+// Schema do OrcaEng — plataforma de orcamento de obras.
+//
+// Convencoes adotadas:
+//  - Todo valor monetario e Decimal (nunca Float). O motor de calculo usa
+//    decimal.js do lado da aplicacao; ver src/server/calc.
+//  - Coeficientes de composicao tem 8 casas porque as bases oficiais
+//    (SINAPI/SICRO) publicam consumos com esse nivel de precisao.
+//  - Percentuais (BDI, encargos) sao guardados como percentual, nao fracao:
+//    25.5 significa 25,5%.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+// No Prisma 7 a URL nao vive mais no schema: o CLI le de prisma.config.ts e o
+// runtime recebe um driver adapter (ver src/server/db.ts).
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Autenticacao e organizacoes (modelos exigidos pelo Better Auth)
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+  members       Member[]
+  invitations   Invitation[]
+
+  createdProjects Project[]     @relation("ProjectCreatedBy")
+  createdBudgets  Budget[]      @relation("BudgetCreatedBy")
+  revisions       Revision[]
+  savedFilters    SavedFilter[]
+  filterMemories  FilterMemory[]
+  auditLogs       AuditLog[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  activeOrganizationId String?
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime? @default(now())
+  updatedAt  DateTime? @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model Organization {
+  id        String   @id
+  name      String
+  slug      String?  @unique
+  logo      String?
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  members     Member[]
+  invitations Invitation[]
+
+  projects      Project[]
+  compositions  Composition[]
+  inputs        Input[]
+  savedFilters  SavedFilter[]
+  auditLogs     AuditLog[]
+
+  @@map("organization")
+}
+
+model Member {
+  id        String   @id
+  role      String
+  createdAt DateTime @default(now())
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("member")
+}
+
+model Invitation {
+  id        String   @id
+  email     String
+  role      String?
+  status    String
+  expiresAt DateTime
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  inviterId String
+  inviter   User   @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+
+// ---------------------------------------------------------------------------
+// Bases oficiais de precos (SINAPI, SICRO, ...)
+// ---------------------------------------------------------------------------
+
+enum PriceBaseKind {
+  SINAPI
+  SICRO
+  SBC
+  ESTADUAL
+  MUNICIPAL
+  OUTRA
+}
+
+model PriceBase {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  name        String
+  kind        PriceBaseKind
+  publisher   String?
+  sourceUrl   String?
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  releases     PriceBaseRelease[]
+  compositions Composition[]
+  inputs       Input[]
+
+  @@map("price_base")
+}
+
+/// Uma publicacao mensal da base para uma UF e um regime de desoneracao.
+/// SINAPI publica, por mes, um arquivo por UF em duas versoes
+/// (desonerado / nao desonerado) — dai a chave composta.
+model PriceBaseRelease {
+  id             String   @id @default(cuid())
+  uf             String   @db.Char(2)
+  referenceYear  Int
+  referenceMonth Int
+  desonerado     Boolean
+  publishedAt    DateTime?
+  importedAt     DateTime @default(now())
+  sourceFileName String?
+  /// SHA-256 do arquivo importado; evita reimportar a mesma planilha.
+  sourceChecksum String?
+  itemCount      Int      @default(0)
+
+  priceBaseId String
+  priceBase   PriceBase @relation(fields: [priceBaseId], references: [id], onDelete: Cascade)
+
+  prices  Price[]
+  budgets Budget[]
+  nodes   BudgetNode[]
+
+  @@unique([priceBaseId, uf, referenceYear, referenceMonth, desonerado])
+  @@index([priceBaseId, referenceYear, referenceMonth])
+  @@map("price_base_release")
+}
+
+// ---------------------------------------------------------------------------
+// Insumos e composicoes
+// ---------------------------------------------------------------------------
+
+enum InputCategory {
+  MATERIAL
+  MAO_DE_OBRA
+  EQUIPAMENTO
+  SERVICO
+  TRANSPORTE
+  OUTRO
+}
+
+/// Regime de contratacao da mao de obra. Define qual percentual de encargos
+/// sociais o motor de calculo aplica sobre o insumo.
+enum LaborRegime {
+  HORISTA
+  MENSALISTA
+}
+
+model Input {
+  id          String        @id @default(cuid())
+  code        String
+  description String
+  unit        String
+  category    InputCategory @default(MATERIAL)
+  laborRegime LaborRegime?
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  /// Preenchido quando o insumo vem de uma base oficial.
+  priceBaseId String?
+  priceBase   PriceBase? @relation(fields: [priceBaseId], references: [id], onDelete: Cascade)
+
+  /// Preenchido quando o insumo e proprio da organizacao.
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  prices           Price[]
+  compositionItems CompositionItem[]
+  budgetNodes      BudgetNode[]
+
+  @@unique([priceBaseId, code])
+  @@unique([organizationId, code])
+  @@index([code])
+  @@index([category])
+  @@map("input")
+}
+
+model Composition {
+  id          String   @id @default(cuid())
+  code        String
+  description String
+  unit        String
+  /// Grupo/classe da base oficial (ex.: "FUNDACOES E ESTRUTURAS").
+  group       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  priceBaseId String?
+  priceBase   PriceBase? @relation(fields: [priceBaseId], references: [id], onDelete: Cascade)
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  /// Quando a composicao propria nasceu de uma copia de uma oficial.
+  derivedFromId String?
+  derivedFrom   Composition?  @relation("CompositionDerivation", fields: [derivedFromId], references: [id], onDelete: SetNull)
+  derivations   Composition[] @relation("CompositionDerivation")
+
+  items       CompositionItem[] @relation("CompositionOwner")
+  usedAsChild CompositionItem[] @relation("CompositionChild")
+  prices      Price[]
+  budgetNodes BudgetNode[]
+
+  @@unique([priceBaseId, code])
+  @@unique([organizationId, code])
+  @@index([code])
+  @@index([group])
+  @@map("composition")
+}
+
+/// Vinculo N:N entre uma composicao e seus componentes. Cada linha aponta
+/// para um insumo OU para uma subcomposicao — nunca para os dois.
+model CompositionItem {
+  id          String  @id @default(cuid())
+  coefficient Decimal @db.Decimal(18, 8)
+  sortIndex   Int     @default(0)
+
+  compositionId String
+  composition   Composition @relation("CompositionOwner", fields: [compositionId], references: [id], onDelete: Cascade)
+
+  childInputId String?
+  childInput   Input?  @relation(fields: [childInputId], references: [id], onDelete: Restrict)
+
+  childCompositionId String?
+  childComposition   Composition? @relation("CompositionChild", fields: [childCompositionId], references: [id], onDelete: Restrict)
+
+  @@index([compositionId])
+  @@index([childInputId])
+  @@index([childCompositionId])
+  @@map("composition_item")
+}
+
+/// Preco de um insumo ou composicao em uma publicacao especifica da base.
+model Price {
+  id    String  @id @default(cuid())
+  value Decimal @db.Decimal(18, 6)
+
+  releaseId String
+  release   PriceBaseRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  inputId String?
+  input   Input?  @relation(fields: [inputId], references: [id], onDelete: Cascade)
+
+  compositionId String?
+  composition   Composition? @relation(fields: [compositionId], references: [id], onDelete: Cascade)
+
+  @@unique([releaseId, inputId])
+  @@unique([releaseId, compositionId])
+  @@index([releaseId])
+  @@map("price")
+}
+
+// ---------------------------------------------------------------------------
+// Projetos e orcamentos
+// ---------------------------------------------------------------------------
+
+enum ProjectStatus {
+  RASCUNHO
+  ATIVO
+  ARQUIVADO
+}
+
+enum BudgetStatus {
+  RASCUNHO
+  EM_REVISAO
+  APROVADO
+  ARQUIVADO
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  code        String?
+  name        String
+  client      String?
+  city        String?
+  uf          String?       @db.Char(2)
+  description String?
+  status      ProjectStatus @default(ATIVO)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdById String?
+  createdBy   User?   @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  budgets        Budget[]
+  savedFilters   SavedFilter[]
+  filterMemories FilterMemory[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+  @@map("project")
+}
+
+/// Modo de aplicacao do BDI: um percentual unico no orcamento inteiro ou
+/// percentual definido item a item.
+enum BdiMode {
+  GLOBAL
+  POR_ITEM
+}
+
+/// Politica de arredondamento do motor de calculo. Explicita de proposito:
+/// arredondamento implicito e a origem mais comum de divergencia de centavos
+/// entre o sistema e a planilha do cliente.
+enum RoundingMode {
+  HALF_UP
+  HALF_EVEN
+  DOWN
+  UP
+}
+
+model Budget {
+  id      String       @id @default(cuid())
+  version Int
+  name    String
+  status  BudgetStatus @default(RASCUNHO)
+  notes   String?
+
+  bdiMode    BdiMode @default(GLOBAL)
+  bdiPercent Decimal @default(0) @db.Decimal(9, 6)
+
+  socialChargesHorista    Decimal @default(0) @db.Decimal(9, 6)
+  socialChargesMensalista Decimal @default(0) @db.Decimal(9, 6)
+
+  roundingMode  RoundingMode @default(HALF_UP)
+  roundingScale Int          @default(2)
+
+  /// Cache dos totais. Fonte da verdade continua sendo o motor de calculo;
+  /// isto existe para listar orcamentos sem recalcular a arvore inteira.
+  totalDirectCost Decimal   @default(0) @db.Decimal(18, 6)
+  totalWithBdi    Decimal   @default(0) @db.Decimal(18, 6)
+  totalsUpdatedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  /// Release padrao usada ao inserir novos itens neste orcamento.
+  defaultReleaseId String?
+  defaultRelease   PriceBaseRelease? @relation(fields: [defaultReleaseId], references: [id], onDelete: SetNull)
+
+  /// Versao de origem, quando este orcamento foi criado como nova versao.
+  parentBudgetId String?
+  parentBudget   Budget?  @relation("BudgetVersion", fields: [parentBudgetId], references: [id], onDelete: SetNull)
+  childBudgets   Budget[] @relation("BudgetVersion")
+
+  createdById String?
+  createdBy   User?   @relation("BudgetCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  nodes          BudgetNode[]
+  filterMemories FilterMemory[]
+
+  @@unique([projectId, version])
+  @@index([projectId])
+  @@map("budget")
+}
+
+enum NodeKind {
+  GROUP
+  ITEM
+}
+
+/// De onde o item puxa custo: de uma composicao, de um insumo avulso ou de
+/// um valor digitado manualmente pelo orcamentista.
+enum ItemSource {
+  COMPOSITION
+  INPUT
+  MANUAL
+}
+
+enum ReviewStatus {
+  PENDENTE
+  APROVADO
+  DIVERGENTE
+}
+
+/// Arvore unica do orcamento: etapa, subetapa e item usam o mesmo modelo.
+/// `path` e um caminho materializado ("001.003.012") que permite ordenar a
+/// arvore inteira e recalcular subtotais com uma unica consulta.
+model BudgetNode {
+  id          String   @id @default(cuid())
+  kind        NodeKind
+  path        String
+  sortIndex   Int      @default(0)
+  depth       Int      @default(0)
+  /// Codigo WBS exibido para o usuario (ex.: "1.2.3").
+  code        String?
+  description String
+  unit        String?
+
+  quantity Decimal? @db.Decimal(18, 6)
+
+  /// Custo unitario congelado no momento em que o item entrou no orcamento.
+  /// Atualizar a base oficial NUNCA altera este valor em silencio: existe uma
+  /// acao explicita de atualizacao de precos que mostra o diff antes.
+  unitCostSnapshot Decimal? @db.Decimal(18, 6)
+  /// Total do item/grupo ja calculado (cache do motor de calculo).
+  computedTotal    Decimal  @default(0) @db.Decimal(18, 6)
+
+  bdiPercentOverride Decimal?     @db.Decimal(9, 6)
+  reviewStatus       ReviewStatus @default(PENDENTE)
+
+  source ItemSource @default(MANUAL)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  budgetId String
+  budget   Budget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+
+  parentId String?
+  parent   BudgetNode?  @relation("NodeTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children BudgetNode[] @relation("NodeTree")
+
+  compositionId String?
+  composition   Composition? @relation(fields: [compositionId], references: [id], onDelete: Restrict)
+
+  inputId String?
+  input   Input?  @relation(fields: [inputId], references: [id], onDelete: Restrict)
+
+  /// Release de onde o snapshot de preco foi tirado.
+  priceReleaseId String?
+  priceRelease   PriceBaseRelease? @relation(fields: [priceReleaseId], references: [id], onDelete: SetNull)
+
+  revisions Revision[]
+
+  @@index([budgetId, path])
+  @@index([budgetId, parentId])
+  @@index([budgetId, reviewStatus])
+  @@map("budget_node")
+}
+
+/// Historico de mudanca de status e comentarios de conferencia por item.
+model Revision {
+  id         String        @id @default(cuid())
+  fromStatus ReviewStatus?
+  toStatus   ReviewStatus?
+  comment    String?
+  createdAt  DateTime      @default(now())
+
+  nodeId String
+  node   BudgetNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  authorId String?
+  author   User?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([nodeId, createdAt])
+  @@map("revision")
+}
+
+// ---------------------------------------------------------------------------
+// Filtros salvos e memoria de filtro
+// ---------------------------------------------------------------------------
+
+enum FilterScope {
+  ORGANIZACAO
+  PROJETO
+}
+
+model SavedFilter {
+  id        String      @id @default(cuid())
+  name      String
+  scope     FilterScope @default(ORGANIZACAO)
+  /// Query serializada do command palette (texto livre + tokens + facetas).
+  query     Json
+  isShared  Boolean     @default(false)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@index([organizationId, isShared])
+  @@map("saved_filter")
+}
+
+/// Ultimo filtro aplicado por usuario em cada orcamento. E o que faz o sistema
+/// "lembrar" do filtro ao reabrir o orcamento.
+model FilterMemory {
+  id        String   @id @default(cuid())
+  query     Json
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  budgetId String
+  budget   Budget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, budgetId])
+  @@map("filter_memory")
+}
+
+// ---------------------------------------------------------------------------
+// Auditoria
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([entity, entityId])
+  @@map("audit_log")
+}
