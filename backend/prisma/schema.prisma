@@ -68,6 +68,8 @@ model Session {
 
 model Account {
   id                    String    @id
+  /// Identidade do provedor (Better Auth 1.7+): credencial local usa `local:credential`.
+  issuer                String
   accountId             String
   providerId            String
   accessToken           String?
@@ -83,6 +85,7 @@ model Account {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([issuer, accountId])
   @@index([userId])
   @@map("account")
 }

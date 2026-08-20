@@ -7,16 +7,19 @@
  *
  * Rodar: npm run db:seed
  *
- * O seed e idempotente: pode rodar quantas vezes quiser. Se ja existir um
- * usuario cadastrado, um projeto de demonstracao e criado na organizacao dele.
+ * O seed e idempotente: cria (ou atualiza) usuarios de demonstracao, a
+ * organizacao e o projeto de exemplo.
  */
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { hashPassword } from "better-auth/crypto";
 import { config as loadEnv } from "dotenv";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "../src/generated/prisma/client";
 import { computeBudgetTotals, computeCompositionUnitCost } from "../src/calc/index";
 
+loadEnv({ path: resolve(import.meta.dirname, "../.env"), quiet: true });
 loadEnv({ path: resolve(import.meta.dirname, "../../.env"), quiet: true });
 
 // Cliente proprio do CLI: `src/db.ts` importa `server-only` e nao roda fora do Next.
@@ -173,6 +176,33 @@ const COMPOSICOES: ComposicaoSeed[] = [
 const ENCARGOS = { horista: "114.5", mensalista: "79.4" };
 const BDI = "25";
 
+/** Issuer sintetico do Better Auth para e-mail + senha. */
+const ISSUER_CREDENTIAL = "local:credential";
+
+const ORGANIZACAO_SEED = {
+  slug: "escritorio-exemplo",
+  name: "Escritório Exemplo",
+};
+
+/**
+ * Contas locais apenas. Senha >= 10 caracteres (regra do Better Auth).
+ * Nao use esses valores em producao.
+ */
+const USUARIOS_SEED = [
+  {
+    email: "admin@orcaeng.local",
+    name: "Administrador",
+    senha: "orcaeng-admin",
+    role: "owner",
+  },
+  {
+    email: "exemplo@orcaeng.local",
+    name: "Orçamentista Exemplo",
+    senha: "orcaeng-exemplo",
+    role: "orcamentista",
+  },
+] as const;
+
 async function main() {
   console.log("Seed de amostra (dados fictícios, não use em orçamento real).\n");
 
@@ -312,9 +342,108 @@ async function main() {
     );
   }
 
-  await criarProjetoDemonstracao(release.id, idsComposicao, custos);
+  const { organizacao, admin } = await garantirUsuariosDemonstracao();
+  await criarProjetoDemonstracao(
+    organizacao.id,
+    organizacao.name,
+    admin.id,
+    release.id,
+    idsComposicao,
+    custos,
+  );
 
+  console.log("\nContas de demonstração (só ambiente local):");
+  for (const usuario of USUARIOS_SEED) {
+    console.log(`  ${usuario.email}  senha ${usuario.senha}  (${usuario.role})`);
+  }
   console.log("\nSeed concluído.");
+}
+
+async function garantirUsuariosDemonstracao() {
+  const organizacao = await prisma.organization.upsert({
+    where: { slug: ORGANIZACAO_SEED.slug },
+    update: { name: ORGANIZACAO_SEED.name },
+    create: {
+      id: randomUUID(),
+      slug: ORGANIZACAO_SEED.slug,
+      name: ORGANIZACAO_SEED.name,
+    },
+  });
+
+  let adminId: string | null = null;
+
+  for (const usuario of USUARIOS_SEED) {
+    const senhaHash = await hashPassword(usuario.senha);
+    const existente = await prisma.user.findUnique({
+      where: { email: usuario.email },
+    });
+
+    const user = existente
+      ? await prisma.user.update({
+          where: { id: existente.id },
+          data: { name: usuario.name, emailVerified: true },
+        })
+      : await prisma.user.create({
+          data: {
+            id: randomUUID(),
+            name: usuario.name,
+            email: usuario.email,
+            emailVerified: true,
+          },
+        });
+
+    const conta = await prisma.account.findFirst({
+      where: {
+        userId: user.id,
+        providerId: "credential",
+        issuer: ISSUER_CREDENTIAL,
+      },
+    });
+
+    if (conta) {
+      await prisma.account.update({
+        where: { id: conta.id },
+        data: { password: senhaHash, accountId: user.id },
+      });
+    } else {
+      await prisma.account.create({
+        data: {
+          id: randomUUID(),
+          issuer: ISSUER_CREDENTIAL,
+          accountId: user.id,
+          providerId: "credential",
+          userId: user.id,
+          password: senhaHash,
+        },
+      });
+    }
+
+    await prisma.member.upsert({
+      where: {
+        organizationId_userId: {
+          organizationId: organizacao.id,
+          userId: user.id,
+        },
+      },
+      update: { role: usuario.role },
+      create: {
+        id: randomUUID(),
+        organizationId: organizacao.id,
+        userId: user.id,
+        role: usuario.role,
+      },
+    });
+
+    if (usuario.role === "owner") {
+      adminId = user.id;
+    }
+  }
+
+  if (!adminId) {
+    throw new Error("Seed sem usuario owner — confira USUARIOS_SEED.");
+  }
+
+  return { organizacao, admin: { id: adminId } };
 }
 
 /** Monta os mapas que o motor de calculo espera, sem tocar no banco de novo. */
@@ -412,24 +541,15 @@ const ESTRUTURA: NoSeed[] = [
 ];
 
 async function criarProjetoDemonstracao(
+  organizationId: string,
+  organizationName: string,
+  createdById: string,
   releaseId: string,
   idsComposicao: ReadonlyMap<string, string>,
   custos: ReadonlyMap<string, string>,
 ) {
-  const organizacao = await prisma.organization.findFirst({
-    orderBy: { createdAt: "asc" },
-  });
-
-  if (!organizacao) {
-    console.log(
-      "\nNenhuma organização encontrada. Crie sua conta em /criar-conta e rode\n" +
-        "`npm run db:seed` de novo para ganhar o projeto de demonstração.",
-    );
-    return;
-  }
-
   const existente = await prisma.project.findFirst({
-    where: { organizationId: organizacao.id, code: "DEMO-001" },
+    where: { organizationId, code: "DEMO-001" },
   });
 
   if (existente) {
@@ -439,7 +559,8 @@ async function criarProjetoDemonstracao(
 
   const projeto = await prisma.project.create({
     data: {
-      organizationId: organizacao.id,
+      organizationId,
+      createdById,
       code: "DEMO-001",
       name: "Residência unifamiliar — exemplo",
       client: "Cliente Exemplo Ltda.",
@@ -554,7 +675,7 @@ async function criarProjetoDemonstracao(
     },
   });
 
-  console.log(`\nProjeto de demonstração criado em "${organizacao.name}":`);
+  console.log(`\nProjeto de demonstração criado em "${organizationName}":`);
   console.log(`  ${projeto.name} · orçamento v${orcamento.version}`);
   console.log(`  custo direto R$ ${totais.totalDirectCost}`);
   console.log(`  com BDI ${BDI}% R$ ${totais.totalWithBdi}`);

@@ -85,7 +85,12 @@ export default async function PainelPage() {
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <CardTitle>Orçamentos recentes</CardTitle>
-                <Button variant="ghost" size="sm" render={<Link href="/projetos" />}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  nativeButton={false}
+                  render={<Link href="/projetos" />}
+                >
                   Ver projetos
                   <ArrowRight className="size-4" />
                 </Button>

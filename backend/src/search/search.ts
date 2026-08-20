@@ -1,5 +1,5 @@
 import { prisma } from "../db";
-import { getSearchClient } from "./client";
+import { getSearchClient, searchDisponivel } from "./client";
 import {
   INDEX_COMPOSICOES,
   INDEX_INSUMOS,
@@ -12,6 +12,20 @@ import {
   tokensToFilters,
   type TokenKey,
 } from "./query-parser";
+import type {
+  BuscaCatalogoParams,
+  BuscaCatalogoResposta,
+  ResultadoCatalogo,
+  TipoCatalogo,
+} from "./dto";
+import { releasesMaisRecentes } from "./releases";
+
+export type {
+  BuscaCatalogoParams,
+  BuscaCatalogoResposta,
+  ResultadoCatalogo,
+  TipoCatalogo,
+} from "./dto";
 
 /**
  * Busca do catalogo (composicoes e insumos).
@@ -31,43 +45,6 @@ const CHAVES_CATALOGO: ReadonlySet<TokenKey> = new Set([
   "preco",
   "origem",
 ]);
-
-export type TipoCatalogo = "composicao" | "insumo";
-
-export interface BuscaCatalogoParams {
-  /** Texto cru digitado pelo usuario, com tokens. */
-  consulta: string;
-  organizationId: string;
-  tipo?: TipoCatalogo;
-  pagina?: number;
-  porPagina?: number;
-}
-
-export interface ResultadoCatalogo {
-  id: string;
-  code: string;
-  description: string;
-  unit: string;
-  group: string | null;
-  baseSlug: string;
-  baseName: string;
-  origin: "oficial" | "propria";
-  kind: TipoCatalogo;
-  unitPrice: number | null;
-  priceReference: string | null;
-}
-
-export interface BuscaCatalogoResposta {
-  resultados: ResultadoCatalogo[];
-  total: number;
-  pagina: number;
-  porPagina: number;
-  facetas: Record<string, Record<string, number>>;
-  /** Tokens digitados com chave desconhecida, para a UI avisar. */
-  desconhecidos: string[];
-  /** true quando a resposta veio do Postgres porque a busca estava fora. */
-  degradado: boolean;
-}
 
 const POR_PAGINA_PADRAO = 25;
 const POR_PAGINA_MAXIMO = 100;
@@ -90,6 +67,9 @@ export async function buscarCatalogo(
   }
 
   try {
+    if (!(await searchDisponivel())) {
+      throw new Error("meili-off");
+    }
     return await buscarNoMeili({ tipo, pagina, porPagina, consulta, filtros });
   } catch {
     return buscarNoPostgres({ tipo, pagina, porPagina, consulta, organizationId: params.organizationId });
@@ -134,18 +114,23 @@ async function buscarNoMeili(params: BuscaInterna): Promise<BuscaCatalogoRespost
 }
 
 function paraResultado(hit: DocumentoComposicao | DocumentoInsumo): ResultadoCatalogo {
+  const ehComposicao = hit.kind === "composicao";
   return {
     id: hit.id,
     code: hit.code,
     description: hit.description,
     unit: hit.unit,
-    group: "group" in hit ? hit.group : null,
+    group: ehComposicao ? hit.group : null,
+    category: "category" in hit ? hit.category : null,
     baseSlug: hit.baseSlug,
     baseName: hit.baseName,
     origin: hit.origin,
     kind: hit.kind,
     unitPrice: hit.unitPrice,
     priceReference: hit.priceReference,
+    uf: hit.uf,
+    desonerado: hit.desonerado,
+    componentCount: ehComposicao ? hit.componentCount : null,
   };
 }
 
@@ -203,26 +188,43 @@ async function buscarNoPostgres(params: {
           code: true,
           description: true,
           unit: true,
-          priceBase: { select: { slug: true, name: true } },
+          category: true,
+          priceBase: { select: { id: true, slug: true, name: true } },
         },
       }),
       prisma.input.count({ where }),
     ]);
 
+    const releases = await releasesMaisRecentes();
+    const precos = await precosPorAlvo({
+      releaseIds: [...releases.values()].map((r) => r.id),
+      inputIds: registros.map((registro) => registro.id),
+    });
+
     return {
-      resultados: registros.map((registro) => ({
-        id: registro.id,
-        code: registro.code,
-        description: registro.description,
-        unit: registro.unit,
-        group: null,
-        baseSlug: registro.priceBase?.slug ?? "propria",
-        baseName: registro.priceBase?.name ?? "Insumo próprio",
-        origin: "oficial" as const,
-        kind: "insumo" as const,
-        unitPrice: null,
-        priceReference: null,
-      })),
+      resultados: registros.map((registro) => {
+        const release = registro.priceBase
+          ? releases.get(registro.priceBase.id)
+          : undefined;
+        const preco = precos.get(registro.id);
+        return {
+          id: registro.id,
+          code: registro.code,
+          description: registro.description,
+          unit: registro.unit,
+          group: null,
+          category: registro.category,
+          baseSlug: registro.priceBase?.slug ?? "propria",
+          baseName: registro.priceBase?.name ?? "Insumo próprio",
+          origin: "oficial" as const,
+          kind: "insumo" as const,
+          unitPrice: preco ?? null,
+          priceReference: preco != null ? (release?.referencia ?? null) : null,
+          uf: release?.uf ?? null,
+          desonerado: release?.desonerado ?? null,
+          componentCount: null,
+        };
+      }),
       total,
       pagina: params.pagina,
       porPagina: params.porPagina,
@@ -254,26 +256,43 @@ async function buscarNoPostgres(params: {
         unit: true,
         group: true,
         organizationId: true,
-        priceBase: { select: { slug: true, name: true } },
+        priceBase: { select: { id: true, slug: true, name: true } },
+        _count: { select: { items: true } },
       },
     }),
     prisma.composition.count({ where }),
   ]);
 
+  const releases = await releasesMaisRecentes();
+  const precos = await precosPorAlvo({
+    releaseIds: [...releases.values()].map((r) => r.id),
+    compositionIds: registros.map((registro) => registro.id),
+  });
+
   return {
-    resultados: registros.map((registro) => ({
-      id: registro.id,
-      code: registro.code,
-      description: registro.description,
-      unit: registro.unit,
-      group: registro.group,
-      baseSlug: registro.priceBase?.slug ?? "propria",
-      baseName: registro.priceBase?.name ?? "Composição própria",
-      origin: registro.organizationId ? ("propria" as const) : ("oficial" as const),
-      kind: "composicao" as const,
-      unitPrice: null,
-      priceReference: null,
-    })),
+    resultados: registros.map((registro) => {
+      const release = registro.priceBase
+        ? releases.get(registro.priceBase.id)
+        : undefined;
+      const preco = precos.get(registro.id);
+      return {
+        id: registro.id,
+        code: registro.code,
+        description: registro.description,
+        unit: registro.unit,
+        group: registro.group,
+        category: null,
+        baseSlug: registro.priceBase?.slug ?? "propria",
+        baseName: registro.priceBase?.name ?? "Composição própria",
+        origin: registro.organizationId ? ("propria" as const) : ("oficial" as const),
+        kind: "composicao" as const,
+        unitPrice: preco ?? null,
+        priceReference: preco != null ? (release?.referencia ?? null) : null,
+        uf: release?.uf ?? null,
+        desonerado: release?.desonerado ?? null,
+        componentCount: registro._count.items,
+      };
+    }),
     total,
     pagina: params.pagina,
     porPagina: params.porPagina,
@@ -281,4 +300,31 @@ async function buscarNoPostgres(params: {
     desconhecidos: params.consulta.desconhecidos,
     degradado: true,
   };
+}
+
+async function precosPorAlvo(params: {
+  releaseIds: string[];
+  compositionIds?: string[];
+  inputIds?: string[];
+}): Promise<Map<string, number>> {
+  const mapa = new Map<string, number>();
+  const alvos = params.compositionIds ?? params.inputIds ?? [];
+  if (params.releaseIds.length === 0 || alvos.length === 0) return mapa;
+
+  const precos = await prisma.price.findMany({
+    where: {
+      releaseId: { in: params.releaseIds },
+      ...(params.compositionIds
+        ? { compositionId: { in: params.compositionIds } }
+        : { inputId: { in: params.inputIds } }),
+    },
+    select: { compositionId: true, inputId: true, value: true },
+  });
+
+  for (const preco of precos) {
+    const id = preco.compositionId ?? preco.inputId;
+    if (id) mapa.set(id, Number(preco.value));
+  }
+
+  return mapa;
 }

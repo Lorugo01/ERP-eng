@@ -16,6 +16,10 @@ export function getSearchClient(): Meilisearch {
   if (cliente) return cliente;
 
   const env = getEnv();
+  if (!env.MEILI_HOST || !env.MEILI_MASTER_KEY) {
+    throw new Error("Meilisearch nao configurado (MEILI_HOST / MEILI_MASTER_KEY).");
+  }
+
   cliente = new Meilisearch({
     host: env.MEILI_HOST,
     apiKey: env.MEILI_MASTER_KEY,
@@ -26,6 +30,11 @@ export function getSearchClient(): Meilisearch {
 
 /** Informa se o servico esta no ar, sem derrubar a pagina se nao estiver. */
 export async function searchDisponivel(): Promise<boolean> {
+  const env = getEnv();
+  if (!env.MEILI_HOST || !env.MEILI_MASTER_KEY) {
+    return false;
+  }
+
   try {
     await getSearchClient().health();
     return true;

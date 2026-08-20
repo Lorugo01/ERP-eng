@@ -9,6 +9,7 @@
 import { resolve } from "node:path";
 import { config as loadEnv } from "dotenv";
 
+loadEnv({ path: resolve(import.meta.dirname, "../.env"), quiet: true });
 loadEnv({ path: resolve(import.meta.dirname, "../../.env"), quiet: true });
 
 const { reindexarTudo } = await import("../src/search/indexer");
@@ -17,7 +18,7 @@ const { searchDisponivel } = await import("../src/search/client");
 async function main() {
   if (!(await searchDisponivel())) {
     console.error(
-      "Meilisearch não respondeu. Suba os serviços com `docker compose up -d` e tente de novo.",
+      "Meilisearch nao configurado ou fora do ar. A busca do catalogo usa o Postgres.",
     );
     process.exitCode = 1;
     return;

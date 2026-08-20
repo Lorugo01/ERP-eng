@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { BudgetNodeDTO, FiltroOrcamento } from "@orcaeng/backend/budget";
-import { normalizarTexto } from "@orcaeng/backend/budget";
-import type { FiltroSalvoDTO } from "@orcaeng/backend/filters";
+import type { BudgetNodeDTO } from "@orcaeng/backend/budget/types";
+import { normalizarTexto, type FiltroOrcamento } from "@orcaeng/backend/budget/filter";
+import type { FiltroSalvoDTO } from "@orcaeng/backend/filters/types";
 import { Command as CommandPrimitive } from "cmdk";
 import { Bookmark, Check, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";

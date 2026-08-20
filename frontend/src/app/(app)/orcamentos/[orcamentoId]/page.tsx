@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { can } from "@orcaeng/backend";
+import { can } from "@orcaeng/backend/auth/access";
 import { carregarOrcamento } from "@orcaeng/backend/budget";
 import {
   listarFiltrosSalvos,

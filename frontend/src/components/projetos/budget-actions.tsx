@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { BudgetStatusName } from "@orcaeng/backend/budget";
+import type { BudgetStatusName } from "@orcaeng/backend/budget/types";
 import { Check, Copy, EllipsisVertical, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 

@@ -1,6 +1,6 @@
 "use server";
 
-import { AuthError } from "@orcaeng/backend";
+import { AuthError } from "@orcaeng/backend/auth/errors";
 import {
   excluirFiltro,
   lembrarFiltro,

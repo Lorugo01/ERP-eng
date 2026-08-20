@@ -22,8 +22,14 @@ const serverEnvSchema = z.object({
       "deve ser uma connection string PostgreSQL",
     ),
 
-  MEILI_HOST: z.url().default("http://localhost:7700"),
-  MEILI_MASTER_KEY: z.string().min(1, "obrigatoria"),
+  MEILI_HOST: z.preprocess(
+    (value) => (value === "" || value == null ? undefined : value),
+    z.url().optional(),
+  ),
+  MEILI_MASTER_KEY: z.preprocess(
+    (value) => (value === "" || value == null ? undefined : value),
+    z.string().min(1).optional(),
+  ),
 
   BETTER_AUTH_SECRET: z
     .string()

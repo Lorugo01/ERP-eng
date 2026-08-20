@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { can } from "@orcaeng/backend";
+import { can } from "@orcaeng/backend/auth/access";
 import { carregarProjeto } from "@orcaeng/backend/budget";
 import { ArrowLeft } from "lucide-react";
 
@@ -49,6 +49,7 @@ export default async function ProjetoPage({ params }: PageProps) {
           variant="ghost"
           size="sm"
           className="-ml-2 text-muted-foreground"
+          nativeButton={false}
           render={<Link href="/projetos" />}
         >
           <ArrowLeft className="size-4" />

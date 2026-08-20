@@ -11,10 +11,12 @@ coverage/
 *.tsbuildinfo
 .turbo/
 
-# variaveis de ambiente (o .env.example e versionado de proposito)
+# variaveis de ambiente (os .env.example sao versionados de proposito)
 .env
 .env.*
 !.env.example
+!backend/.env.example
+!frontend/.env.example
 
 # tipos gerados pelo Next
 next-env.d.ts

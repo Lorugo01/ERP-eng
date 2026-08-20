@@ -1,4 +1,7 @@
 import { prisma } from "../db";
+import type { FiltroSalvoDTO } from "./types";
+
+export type { FiltroSalvoDTO } from "./types";
 
 /**
  * Filtros salvos e memoria de filtro.
@@ -11,16 +14,6 @@ import { prisma } from "../db";
  *    orcamento para que reabrir a tela devolva exatamente a visao anterior,
  *    sem o usuario precisar refazer a busca.
  */
-
-export interface FiltroSalvoDTO {
-  id: string;
-  nome: string;
-  consulta: string;
-  escopo: "ORGANIZACAO" | "PROJETO";
-  compartilhado: boolean;
-  projectId: string | null;
-  proprio: boolean;
-}
 
 /** Guarda apenas a string do command palette; o parser reconstroi o resto. */
 interface ConsultaSerializada {

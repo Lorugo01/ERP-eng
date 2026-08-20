@@ -22,14 +22,18 @@ e filtros avançados sobre a árvore do orçamento.
 ```bash
 npm install
 npm run setup:env
-docker compose up -d
+npm run db:local
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
 
-A aplicação sobe em `http://localhost:3000`. Crie sua conta em `/criar-conta` — a
-organização é criada junto.
+A aplicação sobe em `http://localhost:3000`. O seed cria duas contas locais:
+
+| Papel | E-mail | Senha |
+| --- | --- | --- |
+| Administrador (`owner`) | `admin@orcaeng.local` | `orcaeng-admin` |
+| Orçamentista | `exemplo@orcaeng.local` | `orcaeng-exemplo` |
 
 Detalhes, variáveis de ambiente e solução de problemas em
 [docs/setup.md](./docs/setup.md).

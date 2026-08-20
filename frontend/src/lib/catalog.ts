@@ -4,7 +4,7 @@
 import type {
   BuscaCatalogoResposta,
   ResultadoCatalogo,
-} from "@orcaeng/backend/search";
+} from "@orcaeng/backend/search/dto";
 
 export type { ResultadoCatalogo };
 export type RespostaCatalogo = BuscaCatalogoResposta;

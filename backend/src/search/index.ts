@@ -6,13 +6,13 @@ export {
   type DocumentoInsumo,
 } from "./indexes";
 export { garantirIndices, reindexarTudo, type ReindexResult } from "./indexer";
-export {
-  buscarCatalogo,
-  type BuscaCatalogoParams,
-  type BuscaCatalogoResposta,
-  type ResultadoCatalogo,
-  type TipoCatalogo,
-} from "./search";
+export type {
+  BuscaCatalogoParams,
+  BuscaCatalogoResposta,
+  ResultadoCatalogo,
+  TipoCatalogo,
+} from "./dto";
+export { buscarCatalogo } from "./search";
 export {
   escapeFilterValue,
   parseQuery,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
-import type { BudgetDTO, BudgetNodeDTO } from "@orcaeng/backend/budget";
+import type { BudgetDTO, BudgetNodeDTO } from "@orcaeng/backend/budget/types";
 import { computeBudgetTotals, type NodeTotals } from "@orcaeng/backend/calc";
 import {
   createColumnHelper,

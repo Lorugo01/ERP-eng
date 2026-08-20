@@ -1,4 +1,4 @@
-import { AuthError, requireContext } from "@orcaeng/backend";
+import { AuthError, requireContext } from "@orcaeng/backend/auth/session";
 import { buscarCatalogo } from "@orcaeng/backend/search";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";

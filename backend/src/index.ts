@@ -16,11 +16,13 @@ export {
   ROLE_LABELS,
   type AppRole,
 } from "./auth/permissions";
+export { AuthError } from "./auth/errors";
 export {
   assertCan,
-  AuthError,
   can,
+  type ActiveContext,
+} from "./auth/access";
+export {
   getSession,
   requireContext,
-  type ActiveContext,
 } from "./auth/session";

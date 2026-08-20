@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { BudgetDTO, BudgetNodeDTO } from "@orcaeng/backend/budget";
-import { construirFiltro } from "@orcaeng/backend/budget";
-import type { FiltroSalvoDTO } from "@orcaeng/backend/filters";
+import type { BudgetDTO, BudgetNodeDTO } from "@orcaeng/backend/budget/types";
+import { construirFiltro } from "@orcaeng/backend/budget/filter";
+import type { FiltroSalvoDTO } from "@orcaeng/backend/filters/types";
 import { Plus } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 

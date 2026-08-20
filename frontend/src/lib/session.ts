@@ -2,12 +2,12 @@ import "server-only";
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { Route } from "next";
+import { AuthError, type ActiveContext } from "@orcaeng/backend/auth/access";
 import {
-  AuthError,
   getSession as getBackendSession,
   requireContext as requireBackendContext,
-  type ActiveContext,
-} from "@orcaeng/backend";
+} from "@orcaeng/backend/auth/session";
 
 /**
  * Ponte entre o App Router e os helpers de sessao do backend.
@@ -36,4 +36,15 @@ export async function requireContext(): Promise<ActiveContext> {
  */
 export async function requireContextOuErro(): Promise<ActiveContext> {
   return requireBackendContext(await headers());
+}
+
+/** Login/cadastro: se a sessao e a organizacao estao validas, vai para o painel. */
+export async function redirecionarSeAutenticado(destino: Route = "/") {
+  try {
+    await requireContextOuErro();
+  } catch (error) {
+    if (error instanceof AuthError) return;
+    throw error;
+  }
+  redirect(destino);
 }

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { AuthError, assertCan, type ActiveContext } from "@orcaeng/backend";
+import { AuthError, assertCan, type ActiveContext } from "@orcaeng/backend/auth/access";
 import {
   alterarStatusOrcamento,
   BudgetError,

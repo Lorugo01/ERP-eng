@@ -25,6 +25,7 @@ import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { config as loadEnv } from "dotenv";
 
+loadEnv({ path: resolve(import.meta.dirname, "../.env"), quiet: true });
 loadEnv({ path: resolve(import.meta.dirname, "../../.env"), quiet: true });
 
 const { importarPublicacaoSinapi } = await import("../src/bases/sinapi/import");

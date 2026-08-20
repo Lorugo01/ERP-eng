@@ -1,4 +1,4 @@
-import type { BudgetDTO, BudgetNodeDTO } from "@orcaeng/backend/budget";
+import type { BudgetDTO, BudgetNodeDTO } from "@orcaeng/backend/budget/types";
 import type { CalcNode } from "@orcaeng/backend/calc";
 
 /**

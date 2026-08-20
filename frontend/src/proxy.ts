@@ -27,9 +27,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(destino);
   }
 
-  if (temCookie && ehPublica) {
-    return NextResponse.redirect(new URL("/", request.url));
-  }
+  // Nao redirecionar /entrar -> / so porque o cookie existe: cookie antigo
+  // (banco/segredo trocado) e invalido, e requireContext manda de volta
+  // para /entrar — loop de 307. A pagina de login confirma a sessao de verdade.
 
   return NextResponse.next();
 }

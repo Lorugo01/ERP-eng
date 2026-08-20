@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { AuthError } from "@orcaeng/backend";
+import { AuthError } from "@orcaeng/backend/auth/errors";
 import {
   atualizarNo,
   BudgetError,

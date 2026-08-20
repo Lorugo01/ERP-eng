@@ -60,6 +60,11 @@ resultado do filtro precisam ser idênticos no cliente e no servidor, e a única
 forma de garantir isso é usar o mesmo código. Como consequência, essas três
 áreas são as mais cobertas por teste — elas não podem divergir.
 
+Componentes `"use client"` não podem importar os barrels `@orcaeng/backend/budget`,
+`/filters` ou `/search`: o Webpack segue o reexport e puxa Prisma (`server-only`).
+Use os subcaminhos puros (`budget/types`, `budget/filter`, `filters/types`,
+`search/dto`, `auth/access`, `permissions`).
+
 ## Fluxo de uma edição no orçamento
 
 O caso que define a sensação do produto: mudar uma quantidade e ver o total geral
